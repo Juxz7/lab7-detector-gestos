@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Detector de Gestos con TensorFlow.js - SENATI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --papel-fondo: #efe9dc; --tinta: #161513; --gris: #6f6a60; --borde: #d8d0bf;
+      --piedra: #f26b4f; --papel: #f7cc4a; --tijera: #4f6df5; --blanco: #fffdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--papel-fondo); color: var(--tinta);
+      font-family: "Space Grotesk", "Segoe UI", Arial, sans-serif;
+      display: flex; justify-content: center; padding: 28px 18px;
+    }
+    .app { width: 100%; max-width: 980px; }
+    .etiqueta {
+      display: inline-block; font-family: "JetBrains Mono", monospace; font-size: 11px;
+      letter-spacing: .08em; border: 1.5px solid var(--tinta); border-radius: 6px; padding: 3px 8px;
+    }
+    header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin: 10px 0 22px; }
+    h1 { margin: 0; font-size: clamp(32px, 5vw, 52px); line-height: 1.02; letter-spacing: -.02em; }
+    h1 .marca { background: var(--tinta); color: var(--blanco); padding: 0 10px; border-radius: 6px; }
+    .chips { display: flex; gap: 6px; }
+    .chip {
+      width: 34px; height: 34px; border-radius: 8px; border: 1.5px solid var(--tinta);
+      display: grid; place-items: center; font-size: 18px;
+    }
+    .grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 18px; }
+    .tarjeta { background: var(--blanco); border: 1.5px solid var(--tinta); border-radius: 16px; padding: 16px; }
+    .barra-sup { display: flex; justify-content: space-between; font-family: "JetBrains Mono", monospace; font-size: 12px; margin-bottom: 10px; }
+    .vivo { color: #d6332a; font-weight: 600; }
+    .vivo::before { content: "●"; margin-right: 6px; animation: latido 1s infinite; }
+    @keyframes latido { 50% { opacity: .2; } }
+    .camara {
+      position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+      background: repeating-linear-gradient(45deg, #e9e3d6 0 10px, #e2dbcc 10px 20px);
+      display: grid; place-items: center; color: var(--gris); font-size: 14px;
+    }
+    .camara canvas { width: 100%; height: 100%; display: block; }
+    .esquina { position: absolute; width: 26px; height: 26px; border: 3px solid var(--acento, var(--tinta)); transition: border-color .2s; }
+    .e1 { top: 10px; left: 10px; border-right: 0; border-bottom: 0; }
+    .e2 { top: 10px; right: 10px; border-left: 0; border-bottom: 0; }
+    .e3 { bottom: 10px; left: 10px; border-right: 0; border-top: 0; }
+    .e4 { bottom: 10px; right: 10px; border-left: 0; border-top: 0; }
+    button {
+      width: 100%; margin-top: 12px; padding: 13px; font: 700 15px "Space Grotesk", sans-serif;
+      background: var(--tinta); color: var(--blanco); border: 1.5px solid var(--tinta); border-radius: 10px; cursor: pointer;
+    }
+    button:hover { background: #33302b; }
+    button:disabled { background: #e6e0d3; color: var(--tinta); cursor: default; }
+    .resultado {
+      display: flex; align-items: center; gap: 18px; padding: 20px; border-radius: 16px;
+      border: 1.5px solid var(--tinta); background: var(--acento, var(--blanco)); transition: background .25s;
+    }
+    .anillo {
+      width: 74px; height: 74px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 34px;
+      background: conic-gradient(var(--tinta) calc(var(--pct, 0) * 1%), rgba(0,0,0,.12) 0);
+    }
+    .anillo span { width: 58px; height: 58px; border-radius: 50%; background: var(--blanco); display: grid; place-items: center; }
+    .pequeno { font-family: "JetBrains Mono", monospace; font-size: 11px; letter-spacing: .1em; }
+    .clase-top { font-size: 40px; font-weight: 700; line-height: 1.1; }
+    .clases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+    .clase {
+      position: relative; height: 190px; border: 1.5px solid var(--tinta); border-radius: 12px;
+      background: var(--blanco); overflow: hidden; padding: 10px;
+    }
+    .clase .relleno { position: absolute; left: 0; right: 0; bottom: 0; height: 0%; transition: height .15s; }
+    .clase .emoji, .clase .dato { position: relative; }
+    .clase .emoji { font-size: 22px; }
+    .clase .dato { position: absolute; left: 10px; bottom: 10px; font-size: 13px; }
+    .clase .dato strong { display: block; font-family: "JetBrains Mono", monospace; font-weight: 600; }
+    .pie-tarjeta { display: flex; justify-content: space-between; margin-top: 12px; font-family: "JetBrains Mono", monospace; font-size: 12px; }
+    .motor { background: var(--tinta); color: var(--blanco); padding: 1px 6px; border-radius: 4px; }
+    footer { text-align: center; margin-top: 20px; font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--gris); }
+    #label-container { display: none; }
+    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } header { flex-direction: column; align-items: flex-start; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <span class="etiqueta">LAB 07 · TEACHABLE MACHINE · SIE7E</span>
+    <header>
+      <h1>Detector de Gestos<br>con <span class="marca">TensorFlow.js</span></h1>
+      <div class="chips">
+        <div class="chip" style="background:var(--piedra)">✊</div>
+        <div class="chip" style="background:var(--papel)">✋</div>
+        <div class="chip" style="background:var(--tijera)">✌️</div>
+      </div>
+    </header>
+
+    <section class="grid">
+      <div class="tarjeta">
+        <div class="barra-sup"><span id="vivo">○ CÁMARA APAGADA</span><span id="fps">-- ms</span></div>
+        <div class="camara" id="webcam-container">
+          Presiona el botón para iniciar
+        </div>
+        <button type="button" id="btnIniciar" onclick="iniciar()">Iniciar Cámara y Modelo</button>
+      </div>
+
+      <div>
+        <div class="resultado" id="resultado">
+          <div class="anillo" id="anillo"><span id="emojiTop">🤖</span></div>
+          <div>
+            <div class="pequeno">GESTO DETECTADO</div>
+            <div class="clase-top" id="claseTop">Esperando…</div>
+            <div class="pequeno" id="confianzaTop">0.0% de confianza</div>
+          </div>
+        </div>
+        <div class="clases" id="clases"></div>
+        <div class="pie-tarjeta">
+          <span>Motor <span class="motor" id="motor">—</span></span>
+          <span id="numClases">0 clases</span>
+          <span id="intervalo">cada — ms</span>
+        </div>
+      </div>
+    </section>
+    <div id="label-container"></div>
+    <footer>Todo se procesa en tu navegador — ninguna imagen sale de tu PC</footer>
+  </main>
+
+  <!-- Librerías de TensorFlow.js y Teachable Machine -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <script>
+    const URL_MODELO = "./my_model/";
+    let model, webcam, labelContainer, maxPredictions;
+    let ultimoCuadro = performance.now();
+
+    // Estilo de cada clase (si entrenas otras clases se usan valores por defecto)
+    const ESTILO = {
+      piedra: { color: "var(--piedra)", emoji: "✊" },
+      papel:  { color: "var(--papel)",  emoji: "✋" },
+      tijera: { color: "var(--tijera)", emoji: "✌️" }
+    };
+    const estiloDe = (nombre) => ESTILO[nombre.toLowerCase()] || { color: "#9be3c0", emoji: "🔹" };
+
+    // Dibuja una tarjeta por clase (al cargar la página se muestran las 3 clases esperadas)
+    function pintarTarjetas(clases) {
+      document.getElementById("clases").innerHTML = clases.map((nombre, i) => {
+        const est = estiloDe(nombre);
+        return `
+          <div class="clase">
+            <div class="relleno" id="relleno${i}" style="background:${est.color}"></div>
+            <div class="emoji">${est.emoji}</div>
+            <div class="dato">${nombre}<strong id="pct${i}">0.0%</strong></div>
+          </div>`;
+      }).join("");
+    }
+    pintarTarjetas(["Piedra", "Papel", "Tijera"]);
+
+    async function iniciar() {
+      const boton = document.getElementById("btnIniciar");
+      boton.disabled = true;
+      boton.textContent = "Cargando modelo…";
+      const modelURL = URL_MODELO + "model.json";
+      const metadataURL = URL_MODELO + "metadata.json";
+
+      try {
+        // 1. Cargar el modelo exportado con TensorFlow.js
+        model = await tmImage.load(modelURL, metadataURL);
+        maxPredictions = model.getTotalClasses();
+
+        // 2. Configurar y encender la cámara web (300x300, efecto espejo activado)
+        webcam = new tmImage.Webcam(300, 300, true);
+        await webcam.setup();
+        await webcam.play();
+        window.requestAnimationFrame(loop);
+      } catch (error) {
+        boton.disabled = false;
+        boton.textContent = "Reintentar";
+        document.getElementById("claseTop").textContent = "Error";
+        document.getElementById("confianzaTop").textContent = "Revisa el permiso de cámara o la carpeta my_model";
+        console.error(error);
+        return;
+      }
+
+      // 3. Mostrar la cámara y preparar los contenedores de resultados
+      const contenedor = document.getElementById("webcam-container");
+      contenedor.innerHTML = '<i class="esquina e1"></i><i class="esquina e2"></i><i class="esquina e3"></i><i class="esquina e4"></i>';
+      contenedor.prepend(webcam.canvas);
+
+      labelContainer = document.getElementById("label-container");
+      labelContainer.innerHTML = "";
+      model.getClassLabels().forEach(() => labelContainer.appendChild(document.createElement("div")));
+      pintarTarjetas(model.getClassLabels());
+
+      document.getElementById("vivo").className = "vivo";
+      document.getElementById("vivo").textContent = "EN VIVO";
+      document.getElementById("motor").textContent = tf.getBackend();
+      document.getElementById("numClases").textContent = `${maxPredictions} clases`;
+      boton.textContent = "● Cámara activa";
+    }
+
+    async function loop() {
+      webcam.update();
+      await predecir();
+      const ahora = performance.now();
+      const ms = Math.round(ahora - ultimoCuadro);
+      ultimoCuadro = ahora;
+      document.getElementById("fps").textContent = `${ms} ms`;
+      document.getElementById("intervalo").textContent = `cada ${ms} ms`;
+      window.requestAnimationFrame(loop);
+    }
+
+    async function predecir() {
+      const predicciones = await model.predict(webcam.canvas);
+      let mejor = predicciones[0];
+      for (let i = 0; i < maxPredictions; i++) {
+        const porcentaje = (predicciones[i].probability * 100).toFixed(1);
+        labelContainer.childNodes[i].innerHTML = `${predicciones[i].className}: ${porcentaje}%`;
+        document.getElementById("pct" + i).textContent = porcentaje + "%";
+        document.getElementById("relleno" + i).style.height = porcentaje + "%";
+        if (predicciones[i].probability > mejor.probability) mejor = predicciones[i];
+      }
+
+      // Tarjeta principal con la clase ganadora
+      const est = estiloDe(mejor.className);
+      const pct = (mejor.probability * 100).toFixed(1);
+      document.getElementById("claseTop").textContent = mejor.className;
+      document.getElementById("confianzaTop").textContent = `${pct}% de confianza`;
+      document.getElementById("emojiTop").textContent = est.emoji;
+      document.getElementById("anillo").style.setProperty("--pct", pct);
+      document.getElementById("resultado").style.setProperty("--acento", est.color);
+      document.getElementById("webcam-container").style.setProperty("--acento", est.color);
+    }
+  </script>
+</body>
+</html>
